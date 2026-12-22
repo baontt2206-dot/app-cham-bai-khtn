@@ -341,17 +341,42 @@
       if (id === "students") renderStudentTable();
     }
 
-    // Kiểm tra OpenCV sẵn sàng
-    const cvTimer = setInterval(() => {
-      if (typeof cv !== "undefined" && cv.Mat) {
-        clearInterval(cvTimer);
-        cvReady = true;
-        const b = document.getElementById("cvStatus");
-        b.textContent = "✅ OpenCV Sẵn sàng";
-        b.className = "badge ok";
-        document.getElementById("btnStartCam").disabled = false;
-      }
-    }, 300);
+    // Kiểm tra & khởi tạo OpenCV.js (hỗ trợ cả bản Promise của OpenCV 4.9.0)
+ (async function initOpenCV() {
+   const b = document.getElementById("cvStatus");
+   let sec = 0;
+   const counter = setInterval(() => {
+     sec++;
+     if (!cvReady) b.textContent = `⏳ Đang tải OpenCV.js (${sec}s)...`;
+   }, 1000);
+
+   try {
+     while (typeof cv === "undefined") {
+       await new Promise(r => setTimeout(r, 200));
+     }
+     if (typeof cv.then === "function") {
+       const resolvedCv = await cv;
+       try { cv = resolvedCv; } catch (e) {}
+       window.cv = resolvedCv;
+     } else if (typeof cv === "function") {
+       const resolvedCv = await cv();
+       try { cv = resolvedCv; } catch (e) {}
+       window.cv = resolvedCv;
+     }
+     while (!cv.Mat) {
+       await new Promise(r => setTimeout(r, 200));
+     }
+     clearInterval(counter);
+     cvReady = true;
+     b.textContent = "✅ OpenCV Sẵn sàng";
+     b.className = "badge ok";
+     document.getElementById("btnStartCam").disabled = false;
+   } catch (err) {
+     clearInterval(counter);
+     b.textContent = "❌ Lỗi tải OpenCV";
+     console.error(err);
+   }
+ })();
 
     // =========================================================================
     // 3. ÂM THANH PHẢN HỒI (WEB AUDIO API)
