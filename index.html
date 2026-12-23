@@ -97,6 +97,11 @@
     <div class="row">
       <a href="phieu-bai-lam-khtn9.html" target="_blank" class="btn gray" style="padding:4px 9px; font-size:12px;">📄 Phiếu Giữa Kỳ</a>
       <a href="phieu-bai-lam-cuoiky.html" target="_blank" class="btn gray" style="padding:4px 9px; font-size:12px;">📄 Phiếu Cuối Kỳ</a>
+      <button class="btn" style="padding:4px 9px; font-size:12px;" onclick="exportDataPackage()">📤 Xuất dữ liệu (.json)</button>
+      <label class="btn amber" style="padding:4px 9px; font-size:12px; cursor:pointer;">
+        📥 Nhập dữ liệu (.json)
+        <input type="file" accept=".json,application/json" style="display:none" onchange="importDataPackage(event)" />
+      </label>
       <span id="cvStatus" class="badge warn">⏳ Đang tải OpenCV.js...</span>
       <span id="hsCountBadge" class="badge">👥 0 HS</span>
       <span id="scanCountBadge" class="badge ok">✅ Đã chấm: 0</span>
@@ -1420,7 +1425,96 @@
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Bang_Diem_Chinh_Thuc");
       XLSX.writeFile(wb, `Bang_Diem_Cuoi_Ky_KHTN9_${new Date().toISOString().slice(0,10)}.xlsx`);
     }
+// =========================================================================
+    // 8. XUẤT / NHẬP GÓI DỮ LIỆU ĐỒNG BỘ LAPTOP <-> ĐIỆN THOẠI (.JSON)
+    // =========================================================================
+    function exportDataPackage() {
+      const payload = {
+        app: "khtn9-omr",
+        exportedAt: new Date().toISOString(),
+        config,
+        answerKeys,
+        studentMap,
+        results
+      };
+      const jsonStr = JSON.stringify(payload, null, 2);
+      const blob = new Blob([jsonStr], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const now = new Date();
+      const stamp = `${now.toISOString().slice(0, 10)}_${String(now.getHours()).padStart(2, "0")}h${String(now.getMinutes()).padStart(2, "0")}`;
+      a.href = url;
+      a.download = `Du_Lieu_KHTN9_${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
 
+    function importDataPackage(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const data = JSON.parse(evt.target.result);
+          if (!data || (data.app !== "khtn9-omr" && !data.answerKeys && !data.studentMap && !data.results)) {
+            return alert("File này không phải gói dữ liệu hợp lệ của app Chấm Bài KHTN 9!");
+          }
+
+          const inStudents = data.studentMap ? Object.values(data.studentMap).filter((v, i, a) => a.findIndex(x => x.sbd === v.sbd) === i).length : 0;
+          const inKeys = data.answerKeys ? Object.keys(data.answerKeys).length : 0;
+          const inResults = Array.isArray(data.results) ? data.results.length : 0;
+
+          const ok = confirm(
+            `Gói dữ liệu trong file gồm:\n` +
+            `- ${inStudents} học sinh\n` +
+            `- ${inKeys} mã đề đáp án\n` +
+            `- ${inResults} bài đã chấm\n\n` +
+            `Bấm OK để nạp vào máy này (các bài đã chấm khác nhau sẽ được gộp chung, không bị mất bài cũ).`
+          );
+          if (!ok) return;
+
+          if (data.config && typeof data.config === "object") {
+            config = { ...config, ...data.config };
+          }
+          if (data.answerKeys && typeof data.answerKeys === "object" && Object.keys(data.answerKeys).length > 0) {
+            answerKeys = { ...answerKeys, ...data.answerKeys };
+          }
+          if (data.studentMap && typeof data.studentMap === "object" && Object.keys(data.studentMap).length > 0) {
+            studentMap = data.studentMap;
+          }
+          if (Array.isArray(data.results) && data.results.length > 0) {
+            data.results.forEach(rec => {
+              let idx = -1;
+              if (rec.mode === "midterm" && rec.sbd && !String(rec.sbd).includes("?")) {
+                idx = results.findIndex(r => (r.mode || "midterm") === "midterm" && r.sbd === rec.sbd);
+              } else if (rec.mode === "final" && rec.phachCode) {
+                idx = results.findIndex(r => r.mode === "final" && r.phachCode === rec.phachCode && Number(r.stt) === Number(rec.stt));
+              } else if (rec.id) {
+                idx = results.findIndex(r => r.id === rec.id);
+              }
+              if (idx >= 0) results[idx] = rec;
+              else results.push(rec);
+            });
+          }
+
+          saveAllData();
+          initKeyEditors();
+          renderStudentTable();
+          renderResultsTable();
+          alert(
+            `Đã nạp thành công!\n` +
+            `- Tổng HS hiện có: ${Object.values(studentMap).filter((v, i, a) => a.findIndex(x => x.sbd === v.sbd) === i).length}\n` +
+            `- Tổng bài đã chấm: ${results.length}`
+          );
+        } catch (err) {
+          alert("Không đọc được file JSON! Lỗi: " + err.message);
+        }
+      };
+      reader.readAsText(file, "UTF-8");
+      e.target.value = "";
+    }
     // Khởi tạo giao diện
     initKeyEditors();
     updateBadges();
