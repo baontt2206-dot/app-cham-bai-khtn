@@ -5,8 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Chấm Bài KHTN 9 - OMR Web App (Giữa kỳ & Cuối kỳ)</title>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-  <script async src="opencv.js"></script>
-  <style>
+   <style>
     :root {
       --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
       --primary: #3b82f6; --green: #22c55e; --red: #ef4444; --amber: #f59e0b;
@@ -463,6 +462,18 @@
     }
 
     // Khởi tạo OpenCV.js
+   function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = src;
+        s.async = true;
+        s.onload = () => resolve();
+        s.onerror = () => reject(new Error("Không tải được file: " + src));
+        document.head.appendChild(s);
+      });
+    }
+
+    // Khởi tạo OpenCV.js an toàn (có bắt lỗi tải file, fallback & timeout)
     (async function initOpenCV() {
       const b = document.getElementById("cvStatus");
       let sec = 0;
@@ -472,7 +483,22 @@
       }, 1000);
 
       try {
-        while (typeof cv === "undefined") await new Promise(r => setTimeout(r, 200));
+        try {
+          await loadScript("./opencv.js");
+        } catch (localErr) {
+          console.warn("Lỗi tải ./opencv.js, thử tải từ CDN dự phòng...", localErr);
+          b.textContent = "⏳ Đang tải OpenCV từ CDN dự phòng...";
+          await loadScript("https://docs.opencv.org/4.x/opencv.js");
+        }
+
+        const startWait = Date.now();
+        while (typeof cv === "undefined") {
+          if (Date.now() - startWait > 25000) {
+            throw new Error("Không khởi tạo được biến cv (file opencv.js bị hỏng hoặc không hợp lệ)");
+          }
+          await new Promise(r => setTimeout(r, 200));
+        }
+
         if (typeof cv.then === "function") {
           const resolvedCv = await cv;
           try { cv = resolvedCv; } catch (e) {}
@@ -482,7 +508,14 @@
           try { cv = resolvedCv; } catch (e) {}
           window.cv = resolvedCv;
         }
-        while (!cv.Mat) await new Promise(r => setTimeout(r, 200));
+
+        while (!cv.Mat) {
+          if (Date.now() - startWait > 25000) {
+            throw new Error("Quá thời gian khởi tạo OpenCV WASM (cv.Mat)");
+          }
+          await new Promise(r => setTimeout(r, 200));
+        }
+
         clearInterval(counter);
         cvReady = true;
         b.textContent = "✅ OpenCV Sẵn sàng";
@@ -491,7 +524,11 @@
       } catch (err) {
         clearInterval(counter);
         b.textContent = "❌ Lỗi tải OpenCV";
-        console.error(err);
+        b.className = "badge";
+        b.style.background = "rgba(239,68,68,0.2)";
+        b.style.color = "#f87171";
+        console.error("OpenCV Init Error:", err);
+        setStatus("❌ " + err.message, "alert");
       }
     })();
 
