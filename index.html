@@ -473,7 +473,7 @@
       });
     }
 
-    // Khởi tạo OpenCV.js an toàn (có bắt lỗi tải file, fallback & timeout)
+   // Khởi tạo OpenCV.js an toàn (khớp bản UMD factory function(cv))
     (async function initOpenCV() {
       const b = document.getElementById("cvStatus");
       let sec = 0;
@@ -492,24 +492,32 @@
         }
 
         const startWait = Date.now();
-        while (typeof cv === "undefined") {
+        while (typeof window.cv === "undefined") {
           if (Date.now() - startWait > 25000) {
-            throw new Error("Không khởi tạo được biến cv (file opencv.js bị hỏng hoặc không hợp lệ)");
+            throw new Error("Không khởi tạo được biến cv");
           }
           await new Promise(r => setTimeout(r, 200));
         }
 
-        if (typeof cv.then === "function") {
-          const resolvedCv = await cv;
-          try { cv = resolvedCv; } catch (e) {}
-          window.cv = resolvedCv;
-        } else if (typeof cv === "function") {
-          const resolvedCv = await cv();
-          try { cv = resolvedCv; } catch (e) {}
-          window.cv = resolvedCv;
+        if (typeof window.cv.then === "function") {
+          const resolved = await window.cv;
+          if (resolved) window.cv = resolved;
+        } else if (typeof window.cv === "function") {
+          const cvModule = {};
+          const readyPromise = new Promise((resolve) => {
+            cvModule.onRuntimeInitialized = () => resolve(cvModule);
+          });
+          const ret = window.cv(cvModule);
+          if (ret && typeof ret.then === "function") {
+            const resolved = await ret;
+            window.cv = resolved || cvModule;
+          } else {
+            window.cv = (ret && typeof ret === "object") ? ret : cvModule;
+            await readyPromise;
+          }
         }
 
-        while (!cv.Mat) {
+        while (!window.cv || !window.cv.Mat) {
           if (Date.now() - startWait > 25000) {
             throw new Error("Quá thời gian khởi tạo OpenCV WASM (cv.Mat)");
           }
@@ -528,7 +536,7 @@
         b.style.background = "rgba(239,68,68,0.2)";
         b.style.color = "#f87171";
         console.error("OpenCV Init Error:", err);
-        setStatus("❌ " + err.message, "alert");
+        if (typeof setStatus === "function") setStatus("❌ " + err.message, "alert");
       }
     })();
 
