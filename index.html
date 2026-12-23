@@ -495,16 +495,19 @@
           await new Promise(r => setTimeout(r, 200));
         }
 
-        console.log("[3] typeof window.cv =", typeof window.cv);
+       console.log("[3] typeof window.cv =", typeof window.cv, "isPromise =", window.cv instanceof Promise);
 
-        if (window.cv && typeof window.cv.then === "function") {
-          const resolved = await window.cv;
+        if (window.cv instanceof Promise) {
+          const resolved = await Promise.race([
+            window.cv,
+            new Promise((_, rej) => setTimeout(() => rej(new Error("Quá thời gian Promise cv")), 25000))
+          ]);
           if (resolved) window.cv = resolved;
         } else if (typeof window.cv === "function") {
           const cvModule = {};
           const ret = window.cv(cvModule);
-          console.log("[4] Kết quả gọi cv():", typeof ret, !!(ret && ret.then));
-          if (ret && typeof ret.then === "function") {
+          console.log("[4] Kết quả gọi cv():", typeof ret, ret instanceof Promise);
+          if (ret instanceof Promise) {
             const resolved = await Promise.race([
               ret,
               new Promise((_, rej) => setTimeout(() => rej(new Error("Quá thời gian Promise cv()")), 25000))
