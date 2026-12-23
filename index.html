@@ -483,13 +483,9 @@
       }, 1000);
 
       try {
-        try {
-          await loadScript("./opencv.js");
-        } catch (localErr) {
-          console.warn("Lỗi tải ./opencv.js, thử tải từ CDN dự phòng...", localErr);
-          b.textContent = "⏳ Đang tải OpenCV từ CDN dự phòng...";
-          await loadScript("https://docs.opencv.org/4.x/opencv.js");
-        }
+        console.log("[1] Bắt đầu tải OpenCV WASM...");
+        await loadScript("https://docs.opencv.org/4.x/opencv.js");
+        console.log("[2] Đã tải xong script, bắt đầu khởi tạo cv...");
 
         const startWait = Date.now();
         while (typeof window.cv === "undefined") {
