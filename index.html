@@ -495,21 +495,23 @@
           await new Promise(r => setTimeout(r, 200));
         }
 
-        if (typeof window.cv.then === "function") {
+        console.log("[3] typeof window.cv =", typeof window.cv);
+
+        if (window.cv && typeof window.cv.then === "function") {
           const resolved = await window.cv;
           if (resolved) window.cv = resolved;
         } else if (typeof window.cv === "function") {
           const cvModule = {};
-          const readyPromise = new Promise((resolve) => {
-            cvModule.onRuntimeInitialized = () => resolve(cvModule);
-          });
           const ret = window.cv(cvModule);
+          console.log("[4] Kết quả gọi cv():", typeof ret, !!(ret && ret.then));
           if (ret && typeof ret.then === "function") {
-            const resolved = await ret;
+            const resolved = await Promise.race([
+              ret,
+              new Promise((_, rej) => setTimeout(() => rej(new Error("Quá thời gian Promise cv()")), 25000))
+            ]);
             window.cv = resolved || cvModule;
           } else {
             window.cv = (ret && typeof ret === "object") ? ret : cvModule;
-            await readyPromise;
           }
         }
 
@@ -519,7 +521,7 @@
           }
           await new Promise(r => setTimeout(r, 200));
         }
-
+        console.log("[5] OpenCV cv.Mat đã sẵn sàng!");
         clearInterval(counter);
         cvReady = true;
         b.textContent = "✅ OpenCV Sẵn sàng";
